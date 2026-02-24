@@ -243,6 +243,28 @@ func Record(
 
 	gaugeLabels := append([]string{key, checkType, canaryName, canaryNamespace, name}, v1.AdditionalCheckMetricLabels...)
 
+	// Record custom metrics regardless of pass/fail status.
+	// A check may fail a threshold but still carry valid metric values
+	// (e.g., wallet balance that fails a minimum balance check).
+	for _, m := range result.Metrics {
+		switch m.Type {
+		case CounterType:
+			if err := getOrCreateCounter(m); err != nil {
+				ctx.Errorf("cannot create counter %s with labels %v: %v", m.Name, m.Labels, err)
+			}
+
+		case GaugeType:
+			if err := getOrCreateGauge(m); err != nil {
+				ctx.Errorf("cannot create gauge %s with labels %v: %v", m.Name, m.Labels, err)
+			}
+
+		case HistogramType:
+			if err := getOrCreateHistogram(m); err != nil {
+				ctx.Errorf("cannot create histogram %s with labels %v: %v", m.Name, m.Labels, err)
+			}
+		}
+	}
+
 	if result.Pass {
 		pass.Append(1)
 		Gauge.WithLabelValues(gaugeLabels...).Set(0)
@@ -252,25 +274,6 @@ func Record(
 		// always add a failed count to ensure the metric is present in prometheus
 		// for an uptime calculation
 		OpsFailedCount.WithLabelValues(checkMetricLabels...).Add(0)
-
-		for _, m := range result.Metrics {
-			switch m.Type {
-			case CounterType:
-				if err := getOrCreateCounter(m); err != nil {
-					ctx.Errorf("cannot create counter %s with labels %v: %v", m.Name, m.Labels, err)
-				}
-
-			case GaugeType:
-				if err := getOrCreateGauge(m); err != nil {
-					ctx.Errorf("cannot create gauge %s with labels %v: %v", m.Name, m.Labels, err)
-				}
-
-			case HistogramType:
-				if err := getOrCreateHistogram(m); err != nil {
-					ctx.Errorf("cannot create histogram %s with labels %v: %v", m.Name, m.Labels, err)
-				}
-			}
-		}
 	} else {
 		if result.Invalid {
 			OpsInvalidCount.WithLabelValues(checkMetricLabels...).Inc()
