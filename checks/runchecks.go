@@ -172,8 +172,8 @@ func sortChecksByDependency(checks []external.Check) ([]external.Check, error) {
 //
 // Unlike RunChecks, it does not perform canary deletion checks, dependency ordering,
 // artifact saving, or final result post-processing (e.g. resultMode handling).
-// It exports only check spec metrics (not per-result emitted metrics) and is intended
-// for embedded execution paths (e.g. topology lookups and kubernetesResource sub-checks).
+// It is intended for embedded execution paths (e.g. topology lookups and
+// kubernetesResource sub-checks).
 func RunChecksNoPersistence(ctx *context.Context) ([]*pkg.CheckResult, error) {
 	var results []*pkg.CheckResult
 	disabledChecks, err := getDisabledChecks(ctx)
@@ -199,7 +199,7 @@ func RunChecksNoPersistence(ctx *context.Context) ([]*pkg.CheckResult, error) {
 		transformedResults := TransformResults(ctx, result)
 		_, filteredResults := filterSecretLookupRateLimitedResults(ctx, transformedResults)
 		results = append(results, filteredResults...)
-		ExportCheckMetrics(ctx, filteredResults, false)
+		ExportCheckMetrics(ctx, filteredResults, true)
 	}
 
 	return results, nil
