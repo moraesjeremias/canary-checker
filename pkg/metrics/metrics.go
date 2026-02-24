@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"fmt"
 	"slices"
 	"time"
 
@@ -306,17 +307,23 @@ func Record(
 	return _uptime, _latency
 }
 
-func getOrCreateGauge(m pkg.Metric) error {
-	var gauge *prometheus.GaugeVec
-	var ok bool
-	if gauge, ok = CustomGauges[m.ID()]; !ok {
+func getOrCreateGauge(m pkg.Metric) (retErr error) {
+	defer func() {
+		if r := recover(); r != nil {
+			retErr = fmt.Errorf("panic creating gauge %s (possible V1/V2 metric name conflict): %v", m.Name, r)
+		}
+	}()
+
+	id := m.ID()
+	gauge, ok := CustomGauges[id]
+	if !ok {
 		gauge = prometheus.V2.NewGaugeVec(prometheus.GaugeVecOpts{
 			VariableLabels: prometheus.UnconstrainedLabels(m.LabelNames()),
 			GaugeOpts: prometheus.GaugeOpts{
 				Name: m.Name,
 			},
 		})
-		CustomGauges[m.ID()] = gauge
+		CustomGauges[id] = gauge
 	}
 
 	if metric, err := gauge.GetMetricWith(m.Labels); err != nil {
@@ -327,18 +334,23 @@ func getOrCreateGauge(m pkg.Metric) error {
 	}
 }
 
-func getOrCreateCounter(m pkg.Metric) error {
-	var counter *prometheus.CounterVec
-	var ok bool
+func getOrCreateCounter(m pkg.Metric) (retErr error) {
+	defer func() {
+		if r := recover(); r != nil {
+			retErr = fmt.Errorf("panic creating counter %s (possible V1/V2 metric name conflict): %v", m.Name, r)
+		}
+	}()
 
-	if counter, ok = CustomCounters[m.ID()]; !ok {
+	id := m.ID()
+	counter, ok := CustomCounters[id]
+	if !ok {
 		counter = prometheus.V2.NewCounterVec(prometheus.CounterVecOpts{
 			VariableLabels: prometheus.UnconstrainedLabels(m.LabelNames()),
 			CounterOpts: prometheus.CounterOpts{
 				Name: m.Name,
 			},
 		})
-		CustomCounters[m.ID()] = counter
+		CustomCounters[id] = counter
 	}
 
 	if metric, err := counter.GetMetricWith(m.Labels); err != nil {
@@ -349,17 +361,23 @@ func getOrCreateCounter(m pkg.Metric) error {
 	}
 }
 
-func getOrCreateHistogram(m pkg.Metric) error {
-	var histogram *prometheus.HistogramVec
-	var ok bool
-	if histogram, ok = CustomHistograms[m.ID()]; !ok {
+func getOrCreateHistogram(m pkg.Metric) (retErr error) {
+	defer func() {
+		if r := recover(); r != nil {
+			retErr = fmt.Errorf("panic creating histogram %s (possible V1/V2 metric name conflict): %v", m.Name, r)
+		}
+	}()
+
+	id := m.ID()
+	histogram, ok := CustomHistograms[id]
+	if !ok {
 		histogram = prometheus.V2.NewHistogramVec(prometheus.HistogramVecOpts{
 			VariableLabels: prometheus.UnconstrainedLabels(m.LabelNames()),
 			HistogramOpts: prometheus.HistogramOpts{
 				Name: m.Name,
 			},
 		})
-		CustomHistograms[m.ID()] = histogram
+		CustomHistograms[id] = histogram
 	}
 	if metric, err := histogram.GetMetricWith(m.Labels); err != nil {
 		return err
