@@ -17,7 +17,9 @@ var collectorMap = make(map[string]prometheus.Collector)
 
 func getOrAddPrometheusMetric(name, metricType string, labelNames []string) (collector prometheus.Collector, e any) {
 	defer func() {
-		e = recover()
+		if r := recover(); r != nil {
+			e = r
+		}
 	}()
 	key := name + metricType + strings.Join(labelNames, ",")
 	if collector, exists := collectorMap[key]; exists {
