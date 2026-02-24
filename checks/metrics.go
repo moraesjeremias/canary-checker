@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/flanksource/canary-checker/api/context"
 	"github.com/flanksource/canary-checker/api/external"
@@ -13,16 +14,23 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 )
 
-var collectorMap = make(map[string]prometheus.Collector)
+var (
+	collectorMap   = make(map[string]prometheus.Collector)
+	collectorMapMu sync.RWMutex
+)
 
 func getOrAddPrometheusMetric(name, metricType string, labelNames []string) (collector prometheus.Collector, e any) {
 	defer func() {
 		e = recover()
 	}()
 	key := name + metricType + strings.Join(labelNames, ",")
+
+	collectorMapMu.RLock()
 	if collector, exists := collectorMap[key]; exists {
+		collectorMapMu.RUnlock()
 		return collector, nil
 	}
+	collectorMapMu.RUnlock()
 
 	switch metricType {
 	case "histogram":
@@ -37,7 +45,15 @@ func getOrAddPrometheusMetric(name, metricType string, labelNames []string) (col
 	default:
 		return nil, fmt.Errorf("unknown metric type %s", metricType)
 	}
+
+	collectorMapMu.Lock()
+	// Double-check after acquiring write lock
+	if existing, exists := collectorMap[key]; exists {
+		collectorMapMu.Unlock()
+		return existing, nil
+	}
 	collectorMap[key] = collector
+	collectorMapMu.Unlock()
 	return collector, prometheus.Register(collector)
 }
 
