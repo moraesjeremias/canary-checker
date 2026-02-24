@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/asecurityteam/rolling"
@@ -99,6 +100,8 @@ func SetupMetrics() {
 
 	prometheus.MustRegister(Gauge, CanaryCheckInfo, OpsCount, OpsSuccessCount, OpsInvalidCount, OpsErrorCount, OpsFailedCount, RequestLatency)
 }
+
+var customMetricsMu sync.RWMutex
 
 var (
 	CounterType   pkg.MetricType = "counter"
@@ -307,16 +310,25 @@ func Record(
 }
 
 func getOrCreateGauge(m pkg.Metric) error {
-	var gauge *prometheus.GaugeVec
-	var ok bool
-	if gauge, ok = CustomGauges[m.ID()]; !ok {
-		gauge = prometheus.V2.NewGaugeVec(prometheus.GaugeVecOpts{
-			VariableLabels: prometheus.UnconstrainedLabels(m.LabelNames()),
-			GaugeOpts: prometheus.GaugeOpts{
-				Name: m.Name,
-			},
-		})
-		CustomGauges[m.ID()] = gauge
+	id := m.ID()
+
+	customMetricsMu.RLock()
+	gauge, ok := CustomGauges[id]
+	customMetricsMu.RUnlock()
+
+	if !ok {
+		customMetricsMu.Lock()
+		// Double-check after acquiring write lock
+		if gauge, ok = CustomGauges[id]; !ok {
+			gauge = prometheus.V2.NewGaugeVec(prometheus.GaugeVecOpts{
+				VariableLabels: prometheus.UnconstrainedLabels(m.LabelNames()),
+				GaugeOpts: prometheus.GaugeOpts{
+					Name: m.Name,
+				},
+			})
+			CustomGauges[id] = gauge
+		}
+		customMetricsMu.Unlock()
 	}
 
 	if metric, err := gauge.GetMetricWith(m.Labels); err != nil {
@@ -328,17 +340,24 @@ func getOrCreateGauge(m pkg.Metric) error {
 }
 
 func getOrCreateCounter(m pkg.Metric) error {
-	var counter *prometheus.CounterVec
-	var ok bool
+	id := m.ID()
 
-	if counter, ok = CustomCounters[m.ID()]; !ok {
-		counter = prometheus.V2.NewCounterVec(prometheus.CounterVecOpts{
-			VariableLabels: prometheus.UnconstrainedLabels(m.LabelNames()),
-			CounterOpts: prometheus.CounterOpts{
-				Name: m.Name,
-			},
-		})
-		CustomCounters[m.ID()] = counter
+	customMetricsMu.RLock()
+	counter, ok := CustomCounters[id]
+	customMetricsMu.RUnlock()
+
+	if !ok {
+		customMetricsMu.Lock()
+		if counter, ok = CustomCounters[id]; !ok {
+			counter = prometheus.V2.NewCounterVec(prometheus.CounterVecOpts{
+				VariableLabels: prometheus.UnconstrainedLabels(m.LabelNames()),
+				CounterOpts: prometheus.CounterOpts{
+					Name: m.Name,
+				},
+			})
+			CustomCounters[id] = counter
+		}
+		customMetricsMu.Unlock()
 	}
 
 	if metric, err := counter.GetMetricWith(m.Labels); err != nil {
@@ -350,17 +369,26 @@ func getOrCreateCounter(m pkg.Metric) error {
 }
 
 func getOrCreateHistogram(m pkg.Metric) error {
-	var histogram *prometheus.HistogramVec
-	var ok bool
-	if histogram, ok = CustomHistograms[m.ID()]; !ok {
-		histogram = prometheus.V2.NewHistogramVec(prometheus.HistogramVecOpts{
-			VariableLabels: prometheus.UnconstrainedLabels(m.LabelNames()),
-			HistogramOpts: prometheus.HistogramOpts{
-				Name: m.Name,
-			},
-		})
-		CustomHistograms[m.ID()] = histogram
+	id := m.ID()
+
+	customMetricsMu.RLock()
+	histogram, ok := CustomHistograms[id]
+	customMetricsMu.RUnlock()
+
+	if !ok {
+		customMetricsMu.Lock()
+		if histogram, ok = CustomHistograms[id]; !ok {
+			histogram = prometheus.V2.NewHistogramVec(prometheus.HistogramVecOpts{
+				VariableLabels: prometheus.UnconstrainedLabels(m.LabelNames()),
+				HistogramOpts: prometheus.HistogramOpts{
+					Name: m.Name,
+				},
+			})
+			CustomHistograms[id] = histogram
+		}
+		customMetricsMu.Unlock()
 	}
+
 	if metric, err := histogram.GetMetricWith(m.Labels); err != nil {
 		return err
 	} else {
