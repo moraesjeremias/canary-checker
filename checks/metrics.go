@@ -37,8 +37,18 @@ func getOrAddPrometheusMetric(name, metricType string, labelNames []string) (col
 	default:
 		return nil, fmt.Errorf("unknown metric type %s", metricType)
 	}
+	if err := prometheus.Register(collector); err != nil {
+		// If a collector with the same name was already registered (e.g. by the
+		// V2 metrics system), reuse the existing one instead of failing.
+		if are, ok := err.(prometheus.AlreadyRegisteredError); ok {
+			collector = are.ExistingCollector
+			collectorMap[key] = collector
+			return collector, nil
+		}
+		return nil, err
+	}
 	collectorMap[key] = collector
-	return collector, prometheus.Register(collector)
+	return collector, nil
 }
 
 func getLabels(ctx *context.Context, metric external.Metrics) (map[string]string, error) {
